@@ -144,6 +144,37 @@ class BedrockClient:
 
         return inference_config
 
+    def get_langchain_model(
+        self,
+        model: Optional[str] = None,
+        temperature: Optional[float] = None,
+        max_tokens: Optional[int] = None,
+    ):
+        """Return a LangChain chat model backed by this client's Bedrock runtime.
+
+        Used by the agentic RAG graph (src/services/agents), whose nodes need
+        LangChain's ``ainvoke`` / ``with_structured_output``. The boto3 runtime
+        client is reused, so the bearer-token auth, timeouts and retries
+        configured above apply unchanged.
+
+        Args:
+            model: Bedrock model id (defaults to settings.bedrock.model_id)
+            temperature: Sampling temperature (defaults to settings.bedrock.temperature)
+            max_tokens: Max output tokens (defaults to settings.bedrock.max_tokens)
+
+        Returns:
+            langchain_aws.ChatBedrockConverse instance
+        """
+        from langchain_aws import ChatBedrockConverse
+
+        return ChatBedrockConverse(
+            client=self.client,
+            model=model or self.default_model,
+            region_name=self.region_name,
+            temperature=self.temperature if temperature is None else temperature,
+            max_tokens=max_tokens or self.max_tokens,
+        )
+
     async def health_check(self) -> Dict[str, Any]:
         """
         Check if Bedrock is reachable and the API key is accepted.

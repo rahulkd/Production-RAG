@@ -29,6 +29,13 @@ dependencies = [
     "torchvision>=0.27,<0.28",
     "langfuse>=2.0.0,<3.0.0",
     "redis>=6.4.0",
+    # Agentic RAG (src/services/agents). langgraph >=0.6 for Runtime/context_schema.
+    # langchain-aws provides ChatBedrockConverse (BedrockClient.get_langchain_model).
+    # Kept on the langchain-core 0.3 line; tracing stays on the Langfuse v2 SDK via
+    # manual spans/generations, so the full `langchain` package is not needed.
+    "langgraph>=0.6,<0.7",
+    "langchain-core>=0.3,<0.4",
+    "langchain-aws>=0.2,<0.3",
 ]
 readme = "README.md"
 

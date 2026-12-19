@@ -6,8 +6,9 @@ import uvicorn
 from fastapi import FastAPI
 from src.config import get_settings
 from src.db.factory import make_database
-from src.routers import feedback, hybrid_search, ping
+from src.routers import agentic_ask, feedback, hybrid_search, ping
 from src.routers.ask import ask_router, stream_router
+from src.services.agents.factory import make_agentic_rag_service
 from src.services.arxiv.factory import make_arxiv_client
 from src.services.cache.factory import make_cache_client
 from src.services.embeddings.factory import make_embeddings_service
@@ -89,7 +90,14 @@ async def lifespan(app: FastAPI):
     except Exception as e:
         logger.warning(f"Redis cache unavailable, continuing without cache: {e}")
         app.state.cache_client = None
-    logger.info("Services initialized: arXiv API client, PDF parser, OpenSearch, Embeddings, Bedrock LLM, Langfuse, Cache")
+    # Agentic RAG (LangGraph) over the same OpenSearch / Jina / Bedrock / Langfuse clients
+    app.state.agentic_rag_service = make_agentic_rag_service(
+        opensearch_client=opensearch_client,
+        llm_client=app.state.bedrock_client,
+        embeddings_client=app.state.embeddings_service,
+        langfuse_tracer=app.state.langfuse_tracer,
+    )
+    logger.info("Services initialized: arXiv API client, PDF parser, OpenSearch, Embeddings, Bedrock LLM, Langfuse, Cache, Agentic RAG")
 
     logger.info("API ready")
     yield
@@ -114,6 +122,7 @@ app.include_router(hybrid_search.router, prefix="/api/v1")  # Search chunks with
 app.include_router(ask_router, prefix="/api/v1")  # RAG question answering with LLM
 app.include_router(stream_router, prefix="/api/v1")  # Streaming RAG responses
 app.include_router(feedback.router, prefix="/api/v1")  # User feedback -> Langfuse scores
+app.include_router(agentic_ask.router, prefix="/api/v1")  # Agentic RAG (LangGraph + Bedrock)
 
 
 if __name__ == "__main__":

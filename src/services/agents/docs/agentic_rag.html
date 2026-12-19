@@ -1,0 +1,541 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Agentic RAG Architecture</title>
+<style>
+  :root {
+    --bg: #ffffff; --fg: #1f2328; --muted: #57606a; --border: #d0d7de;
+    --code-bg: #f6f8fa; --code-fg: #cf222e; --accent: #0969da;
+    --note-bg: #ddf4ff; --warn-bg: #fff8c5; --warn-bd: #d4a72c;
+    --ok-bg: #dafbe1; --ok-bd: #1a7f37;
+    --llm: #ddf4ff; --llm-bd: #0969da;
+    --plain: #f6f8fa; --plain-bd: #8c959f;
+    --tool: #fbefff; --tool-bd: #8250df;
+    --term: #fff1e5; --term-bd: #bc4c00;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --border: #30363d;
+      --code-bg: #161b22; --code-fg: #ff7b72; --accent: #4493f8;
+      --note-bg: #121d2f; --warn-bg: #272115; --warn-bd: #9e6a03;
+      --ok-bg: #12261e; --ok-bd: #3fb950;
+      --llm: #121d2f; --llm-bd: #4493f8;
+      --plain: #161b22; --plain-bd: #6e7681;
+      --tool: #221a33; --tool-bd: #a371f7;
+      --term: #2a1b10; --term-bd: #db6d28;
+    }
+  }
+  :root[data-theme="dark"] {
+    --bg: #0d1117; --fg: #e6edf3; --muted: #8d96a0; --border: #30363d;
+    --code-bg: #161b22; --code-fg: #ff7b72; --accent: #4493f8;
+    --note-bg: #121d2f; --warn-bg: #272115; --warn-bd: #9e6a03;
+    --ok-bg: #12261e; --ok-bd: #3fb950;
+    --llm: #121d2f; --llm-bd: #4493f8;
+    --plain: #161b22; --plain-bd: #6e7681;
+    --tool: #221a33; --tool-bd: #a371f7;
+    --term: #2a1b10; --term-bd: #db6d28;
+  }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    max-width: 980px; margin: 40px auto; padding: 0 16px;
+    color: var(--fg); background: var(--bg); line-height: 1.6;
+  }
+  h1 { border-bottom: 2px solid var(--border); padding-bottom: 12px; color: var(--accent); }
+  h2 { border-bottom: 1px solid var(--border); padding-bottom: 6px; margin-top: 44px; }
+  h3 { margin-top: 28px; }
+  h4 { margin-top: 20px; color: var(--muted); }
+  code {
+    background: var(--code-bg); padding: 2px 6px; border-radius: 4px;
+    font-family: "SF Mono", Monaco, Consolas, monospace; font-size: 0.88em; color: var(--code-fg);
+  }
+  pre { background: var(--code-bg); padding: 16px; border-radius: 6px; overflow-x: auto; border: 1px solid var(--border); }
+  pre code { background: none; padding: 0; color: var(--fg); }
+  .table-wrap { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; margin: 16px 0; font-size: 0.92em; }
+  th, td { border: 1px solid var(--border); padding: 8px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--code-bg); }
+  .note, .warn, .ok { padding: 12px 16px; margin: 16px 0; border-radius: 0 6px 6px 0; }
+  .note { background: var(--note-bg); border-left: 4px solid var(--accent); }
+  .warn { background: var(--warn-bg); border-left: 4px solid var(--warn-bd); }
+  .ok { background: var(--ok-bg); border-left: 4px solid var(--ok-bd); }
+  .subtitle { color: var(--muted); margin-top: -8px; }
+  .toc { background: var(--code-bg); border: 1px solid var(--border); border-radius: 6px; padding: 12px 24px; }
+  .toc ol { margin: 6px 0; }
+  .diagram { border: 1px solid var(--border); border-radius: 6px; padding: 12px; background: var(--bg); overflow-x: auto; }
+  .diagram svg { display: block; margin: 0 auto; max-width: 100%; height: auto; }
+  svg text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; fill: var(--fg); }
+  svg .lbl { font-size: 12px; fill: var(--muted); }
+  svg .nm { font-size: 14px; font-weight: 600; }
+  svg .sub { font-size: 11px; fill: var(--muted); }
+  svg .edge { stroke: var(--muted); stroke-width: 1.6; fill: none; }
+  svg .cond { stroke-dasharray: 6 4; }
+  svg .n-llm { fill: var(--llm); stroke: var(--llm-bd); stroke-width: 1.6; }
+  svg .n-plain { fill: var(--plain); stroke: var(--plain-bd); stroke-width: 1.6; }
+  svg .n-tool { fill: var(--tool); stroke: var(--tool-bd); stroke-width: 1.6; }
+  svg .n-term { fill: var(--term); stroke: var(--term-bd); stroke-width: 1.6; }
+  svg .arrowhead { fill: var(--muted); }
+  .legend span { display: inline-block; margin-right: 18px; font-size: 0.9em; }
+  .sw { display: inline-block; width: 14px; height: 14px; border-radius: 3px; vertical-align: -2px; margin-right: 6px; border: 1.6px solid; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: 0.8em; font-weight: 600; border: 1px solid var(--border); }
+  .pill.llm { background: var(--llm); border-color: var(--llm-bd); }
+  .pill.nollm { background: var(--plain); border-color: var(--plain-bd); }
+</style>
+</head>
+<body>
+
+<h1>Agentic RAG: Design Architecture</h1>
+<p class="subtitle">Module <code>src/services/agents</code> &middot; endpoint <code>POST /api/v1/ask-agentic</code> &middot; LangGraph 0.6 + LangChain Core 0.3 + AWS Bedrock + Langfuse v2</p>
+
+<div class="toc">
+<strong>Contents</strong>
+<ol>
+  <li><a href="#summary">Summary</a></li>
+  <li><a href="#agent-type">Single agent or multi-agent?</a></li>
+  <li><a href="#modules">Module map</a></li>
+  <li><a href="#building-blocks">How LangGraph and LangChain are used</a></li>
+  <li><a href="#state">State and runtime context</a></li>
+  <li><a href="#graph">The workflow graph</a></li>
+  <li><a href="#e2e">End to end: from user query to answer</a></li>
+  <li><a href="#nodes">Node reference</a></li>
+  <li><a href="#paths">Execution paths and LLM call budget</a></li>
+  <li><a href="#vs">What improved over traditional RAG</a></li>
+  <li><a href="#observability">Observability (Langfuse)</a></li>
+  <li><a href="#limits">Known limitations and next steps</a></li>
+</ol>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="summary">1. Summary</h2>
+<p>
+Traditional RAG (<code>/ask</code>) is a fixed pipeline: embed → search → prompt → one LLM call. It always retrieves and
+always answers, whatever the question is and however good the retrieved chunks are.
+</p>
+<p>
+Agentic RAG (<code>/ask-agentic</code>) wraps the same retrieval components (OpenSearch hybrid search, Jina embeddings,
+Bedrock LLM) in a <strong>LangGraph state machine</strong>. At three points, an LLM makes a decision that changes the path through the graph:
+</p>
+<ol>
+  <li><strong>Guardrail:</strong> is the question in scope (CS/AI/ML research)? If not, the graph stops before retrieval.</li>
+  <li><strong>Grade documents:</strong> are the retrieved chunks relevant? If not, the graph does not answer from them.</li>
+  <li><strong>Rewrite query:</strong> reformulate the question and search again, up to <code>max_retrieval_attempts</code> (2).</li>
+</ol>
+<p>The final answer is generated only from context that passed the relevance check.</p>
+
+<!-- ============================================================ -->
+<h2 id="agent-type">2. Single agent or multi-agent?</h2>
+<div class="ok">
+<strong>Verdict: single agent.</strong> One LangGraph <code>StateGraph</code>, one shared <code>AgentState</code>, one LLM
+(the Bedrock model in <code>Context.model_name</code>), and one tool (<code>retrieve_papers</code>). Nodes are
+<em>steps of one agent</em>, not independent agents.
+</div>
+
+<div class="table-wrap">
+<table>
+  <tr><th>Multi-agent trait</th><th>Present here?</th><th>What the code actually does</th></tr>
+  <tr><td>Several agents, each with its own LLM loop, prompt persona and tools</td><td>No</td><td>Each node makes at most one LLM call with a task prompt (guardrail, grade, rewrite, answer). None loops by itself or owns tools.</td></tr>
+  <tr><td>Supervisor / router agent delegating to worker agents</td><td>No</td><td>Routing is done by plain Python functions on the state (<code>continue_after_guardrail</code>, a lambda on <code>routing_decision</code>, <code>tools_condition</code>).</td></tr>
+  <tr><td>Hand-offs or messages between agents</td><td>No</td><td>All nodes read and write one shared <code>AgentState</code> dict.</td></tr>
+  <tr><td>Subgraphs</td><td>No</td><td>One flat graph with 7 nodes.</td></tr>
+</table>
+</div>
+
+<p>
+More precisely, this is an <strong>agentic workflow</strong> (sometimes called a "corrective" or "self-reflective" RAG graph):
+the control flow is designed in advance, but LLM judgements pick the branch at run time.
+</p>
+<div class="note">
+<strong>Note on tool calling.</strong> The graph uses LangChain's tool-calling message format (<code>AIMessage.tool_calls</code> →
+<code>ToolNode</code> → <code>ToolMessage</code>). However, the LLM does <em>not</em> decide to call the tool: the
+<code>retrieve</code> node writes the tool call itself, in plain Python. In-scope questions always trigger retrieval. The LLM's
+"agency" lies in the guardrail score, the relevance grade and the rewritten query. A fully autonomous variant would bind the tool to
+the model (<code>llm.bind_tools([retriever_tool])</code>) and let it choose. The unused <code>SYSTEM_MESSAGE</code> and
+<code>DECISION_PROMPT</code> in <code>prompts.py</code> are left over from that design.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="modules">3. Module map</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>File</th><th>Responsibility</th></tr>
+  <tr><td><code>agentic_rag.py</code></td><td><code>AgenticRAGService</code>: builds and compiles the graph once (<code>_build_graph</code>), runs it per request (<code>ask</code> → <code>_run_workflow</code>), creates the Langfuse trace and turns the final state into the API response.</td></tr>
+  <tr><td><code>factory.py</code></td><td><code>make_agentic_rag_service(...)</code>: wires in the OpenSearch, Bedrock, Jina and Langfuse clients; sets <code>top_k</code> and <code>use_hybrid</code>.</td></tr>
+  <tr><td><code>config.py</code></td><td><code>GraphConfig</code> (pydantic): <code>max_retrieval_attempts=2</code>, <code>guardrail_threshold=60</code>, <code>model</code> (defaults to <code>settings.bedrock.model_id</code>), <code>temperature=0.0</code>, <code>top_k=3</code>, <code>use_hybrid=True</code>.</td></tr>
+  <tr><td><code>state.py</code></td><td><code>AgentState</code> (TypedDict): the data that flows between nodes. <code>messages</code> uses the <code>add_messages</code> reducer.</td></tr>
+  <tr><td><code>context.py</code></td><td><code>Context</code> (dataclass): per-request dependencies (clients, trace, model, thresholds) injected through LangGraph's <code>context_schema</code>.</td></tr>
+  <tr><td><code>tools.py</code></td><td><code>create_retriever_tool(...)</code>: the LangChain <code>@tool</code> <code>retrieve_papers</code>. It embeds the query with Jina, calls <code>OpenSearchClient.search_unified</code> and returns <code>list[Document]</code>.</td></tr>
+  <tr><td><code>models.py</code></td><td>Pydantic schemas: <code>GuardrailScoring</code>, <code>GradeDocuments</code> (structured LLM outputs), <code>GradingResult</code>, <code>SourceItem</code>, etc.</td></tr>
+  <tr><td><code>prompts.py</code></td><td><code>GUARDRAIL_PROMPT</code>, <code>GRADE_DOCUMENTS_PROMPT</code>, <code>REWRITE_PROMPT</code>, <code>GENERATE_ANSWER_PROMPT</code> (used); <code>SYSTEM_MESSAGE</code>, <code>DECISION_PROMPT</code>, <code>DIRECT_RESPONSE_PROMPT</code> (unused).</td></tr>
+  <tr><td><code>nodes/*.py</code></td><td>One async function per graph node, plus <code>continue_after_guardrail</code> (router).</td></tr>
+  <tr><td><code>nodes/utils.py</code></td><td><code>ainvoke_llm(...)</code>: the single way nodes call the LLM. It gets a <code>ChatBedrockConverse</code> model, optionally adds structured output, falls back to JSON-in-text, and logs a Langfuse generation with token usage and cost. Also <code>get_latest_query</code> and <code>get_latest_context</code>.</td></tr>
+  <tr><td><code>src/routers/agentic_ask.py</code></td><td>FastAPI route <code>POST /ask-agentic</code> (mounted under <code>/api/v1</code>).</td></tr>
+  <tr><td><code>src/services/LLM/client.py</code></td><td><code>BedrockClient.get_langchain_model()</code>: wraps the existing boto3 Bedrock runtime client as a LangChain chat model.</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="building-blocks">4. How LangGraph and LangChain are used</h2>
+<p>
+Division of labour: <strong>LangGraph</strong> provides orchestration (graph, state, routing, tool execution).
+<strong>LangChain Core</strong> provides the shared vocabulary (messages, tools, documents, the chat-model interface).
+<strong>langchain-aws</strong> connects that interface to Bedrock.
+</p>
+
+<h3>4.1 LangGraph</h3>
+<div class="table-wrap">
+<table>
+  <tr><th>API</th><th>Where</th><th>Purpose here</th></tr>
+  <tr><td><code>StateGraph(AgentState, context_schema=Context)</code></td><td><code>agentic_rag.py</code></td><td>Declares the graph's state type and the type of the read-only runtime context.</td></tr>
+  <tr><td><code>add_node(name, fn)</code></td><td><code>_build_graph</code></td><td>Registers the 7 nodes. Each node is an <code>async def</code> that takes <code>(state, runtime)</code> and returns a <em>partial</em> state update.</td></tr>
+  <tr><td><code>add_edge(a, b)</code>, <code>START</code>, <code>END</code></td><td><code>_build_graph</code></td><td>Fixed transitions: START→guardrail, tool_retrieve→grade_documents, rewrite_query→retrieve, generate_answer→END, out_of_scope→END.</td></tr>
+  <tr><td><code>add_conditional_edges(src, router, mapping)</code></td><td><code>_build_graph</code></td><td>Three branch points: after <code>guardrail</code>, after <code>retrieve</code> and after <code>grade_documents</code>.</td></tr>
+  <tr><td><code>langgraph.prebuilt.ToolNode([retrieve_papers])</code></td><td>node <code>tool_retrieve</code></td><td>Runs the tool calls in the last <code>AIMessage</code> and appends a <code>ToolMessage</code> with the result.</td></tr>
+  <tr><td><code>langgraph.prebuilt.tools_condition</code></td><td>edge after <code>retrieve</code></td><td>Returns <code>"tools"</code> if the last message has tool calls, else <code>END</code>.</td></tr>
+  <tr><td><code>add_messages</code> reducer</td><td><code>state.py</code></td><td>Makes <code>messages</code> append-only: a node returning <code>{"messages": [m]}</code> adds <code>m</code> rather than replacing the list.</td></tr>
+  <tr><td><code>Runtime[Context]</code></td><td>every node</td><td>Typed access to dependencies: <code>runtime.context.llm_client</code>, <code>.opensearch_client</code>, <code>.trace</code>, <code>.guardrail_threshold</code>, ...</td></tr>
+  <tr><td><code>workflow.compile()</code> / <code>graph.ainvoke(state, config, context=...)</code></td><td><code>agentic_rag.py</code></td><td>Compiled once at app startup; invoked per request with a fresh state and a fresh <code>Context</code>. No checkpointer, so there is no memory between requests.</td></tr>
+</table>
+</div>
+
+<h3>4.2 LangChain Core and langchain-aws</h3>
+<div class="table-wrap">
+<table>
+  <tr><th>API</th><th>Purpose here</th></tr>
+  <tr><td><code>HumanMessage</code></td><td>The user query, and later any rewritten query (the rewrite node appends a new <code>HumanMessage</code>).</td></tr>
+  <tr><td><code>AIMessage(tool_calls=[...])</code></td><td>Written by the <code>retrieve</code> node to request <code>retrieve_papers(query=...)</code>.</td></tr>
+  <tr><td><code>ToolMessage</code></td><td>Written by <code>ToolNode</code> with the retrieved documents; this is the "context" read by grading and generation.</td></tr>
+  <tr><td><code>AIMessage(content=answer)</code></td><td>Final answer, or the out-of-scope / max-attempts fallback text. The service returns the last message as <code>answer</code>.</td></tr>
+  <tr><td><code>@tool</code> decorator</td><td>Turns the async function <code>retrieve_papers(query: str)</code> into a <code>BaseTool</code>, with a schema built from its signature and docstring.</td></tr>
+  <tr><td><code>Document</code></td><td>Each OpenSearch hit becomes <code>Document(page_content=chunk_text, metadata={arxiv_id, title, authors, score, source, section, ...})</code>.</td></tr>
+  <tr><td><code>ChatBedrockConverse</code> (langchain-aws)</td><td>LangChain chat model on the Bedrock Converse API. It reuses <code>BedrockClient.client</code> (same bearer-token auth, timeouts and retries as <code>/ask</code>).</td></tr>
+  <tr><td><code>.with_structured_output(Schema, include_raw=True)</code></td><td>Asks the model to fill a Pydantic schema (<code>GuardrailScoring</code>, <code>GradeDocuments</code>, <code>QueryRewriteOutput</code>). It works by binding the schema as a tool. If the model replies in plain text instead (Llama on Bedrock cannot be forced to call a tool), <code>ainvoke_llm</code> parses the first JSON object out of the text.</td></tr>
+</table>
+</div>
+
+<!-- ============================================================ -->
+<h2 id="state">5. State and runtime context</h2>
+<p>LangGraph separates <strong>what changes during a run</strong> (state) from <strong>what nodes need but never change</strong> (context).</p>
+
+<h3>5.1 <code>AgentState</code> (mutable, flows between nodes)</h3>
+<div class="table-wrap">
+<table>
+  <tr><th>Field</th><th>Written by</th><th>Read by</th></tr>
+  <tr><td><code>messages</code> (append-only)</td><td>initial input, retrieve, tool_retrieve, rewrite_query, generate_answer, out_of_scope</td><td>every node (via <code>get_latest_query</code> / <code>get_latest_context</code>)</td></tr>
+  <tr><td><code>guardrail_result: GuardrailScoring</code></td><td>guardrail</td><td><code>continue_after_guardrail</code>, response (<code>guardrail_score</code>)</td></tr>
+  <tr><td><code>retrieval_attempts: int</code></td><td>retrieve</td><td>retrieve (loop cap), response</td></tr>
+  <tr><td><code>original_query</code></td><td>retrieve (first time)</td><td>rewrite_query (always rewrites the <em>original</em>)</td></tr>
+  <tr><td><code>rewritten_query</code></td><td>rewrite_query</td><td>response</td></tr>
+  <tr><td><code>routing_decision</code></td><td>grade_documents (<code>"generate_answer"</code> / <code>"rewrite_query"</code>)</td><td>conditional edge after grading</td></tr>
+  <tr><td><code>grading_results: list[GradingResult]</code></td><td>grade_documents</td><td>response (<code>reasoning_steps</code>)</td></tr>
+  <tr><td><code>relevant_sources</code>, <code>sources</code>, <code>relevant_tool_artefacts</code>, <code>metadata</code></td><td>never populated yet</td><td>response (<code>sources</code> is therefore always <code>[]</code>)</td></tr>
+</table>
+</div>
+
+<h3>5.2 <code>Context</code> (read-only, per request)</h3>
+<pre><code>Context(
+    llm_client=BedrockClient,          # -> get_langchain_model() -> ChatBedrockConverse
+    opensearch_client=OpenSearchClient,
+    embeddings_client=JinaEmbeddingsClient,
+    langfuse_tracer=LangfuseTracer,
+    trace=&lt;Langfuse v2 trace&gt;,          # parent for node spans / generations
+    langfuse_enabled=True,
+    model_name="us.meta.llama3-3-70b-instruct-v1:0",   # or request.model override
+    temperature=0.0, top_k=3, max_retrieval_attempts=2, guardrail_threshold=60,
+)</code></pre>
+<p>
+Because the graph is compiled <em>once</em> and dependencies arrive through <code>context=</code> on each <code>ainvoke</code>,
+nodes are plain functions with no closures. The per-request trace and model override reach every node without rebuilding the graph.
+The exception is the retriever tool: <code>ToolNode</code> needs it when the graph is built, so it captures the OpenSearch and Jina
+clients and the <code>top_k</code> / <code>use_hybrid</code> values at startup.
+</p>
+
+<!-- ============================================================ -->
+<h2 id="graph">6. The workflow graph</h2>
+<p class="legend">
+  <span><i class="sw" style="background:var(--llm);border-color:var(--llm-bd)"></i>node calls the LLM</span>
+  <span><i class="sw" style="background:var(--plain);border-color:var(--plain-bd)"></i>pure Python node</span>
+  <span><i class="sw" style="background:var(--tool);border-color:var(--tool-bd)"></i>LangGraph ToolNode</span>
+  <span><i class="sw" style="background:var(--term);border-color:var(--term-bd)"></i>START / END</span>
+  <span>— fixed edge &nbsp; - - conditional edge</span>
+</p>
+<div class="diagram">
+<svg viewBox="0 0 780 660" width="780" role="img" aria-label="Agentic RAG LangGraph workflow">
+  <defs>
+    <marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+      <path class="arrowhead" d="M0,0 L10,5 L0,10 z"/>
+    </marker>
+  </defs>
+
+  <!-- START -->
+  <rect class="n-term" x="330" y="14" width="120" height="36" rx="18"/>
+  <text class="nm" x="390" y="37" text-anchor="middle">START</text>
+
+  <!-- guardrail -->
+  <rect class="n-llm" x="300" y="90" width="180" height="52" rx="8"/>
+  <text class="nm" x="390" y="112" text-anchor="middle">guardrail</text>
+  <text class="sub" x="390" y="130" text-anchor="middle">LLM → GuardrailScoring (0–100)</text>
+
+  <!-- out_of_scope -->
+  <rect class="n-plain" x="40" y="200" width="170" height="52" rx="8"/>
+  <text class="nm" x="125" y="222" text-anchor="middle">out_of_scope</text>
+  <text class="sub" x="125" y="240" text-anchor="middle">canned refusal message</text>
+
+  <!-- retrieve -->
+  <rect class="n-plain" x="300" y="200" width="180" height="52" rx="8"/>
+  <text class="nm" x="390" y="222" text-anchor="middle">retrieve</text>
+  <text class="sub" x="390" y="240" text-anchor="middle">attempts++ → AIMessage(tool_call)</text>
+
+  <!-- tool_retrieve -->
+  <rect class="n-tool" x="300" y="310" width="180" height="52" rx="8"/>
+  <text class="nm" x="390" y="332" text-anchor="middle">tool_retrieve</text>
+  <text class="sub" x="390" y="350" text-anchor="middle">ToolNode: retrieve_papers</text>
+
+  <!-- grade_documents -->
+  <rect class="n-llm" x="300" y="420" width="180" height="52" rx="8"/>
+  <text class="nm" x="390" y="442" text-anchor="middle">grade_documents</text>
+  <text class="sub" x="390" y="460" text-anchor="middle">LLM → GradeDocuments yes/no</text>
+
+  <!-- rewrite_query -->
+  <rect class="n-llm" x="570" y="420" width="180" height="52" rx="8"/>
+  <text class="nm" x="660" y="442" text-anchor="middle">rewrite_query</text>
+  <text class="sub" x="660" y="460" text-anchor="middle">LLM → QueryRewriteOutput</text>
+
+  <!-- generate_answer -->
+  <rect class="n-llm" x="300" y="530" width="180" height="52" rx="8"/>
+  <text class="nm" x="390" y="552" text-anchor="middle">generate_answer</text>
+  <text class="sub" x="390" y="570" text-anchor="middle">LLM → final AIMessage</text>
+
+  <!-- END -->
+  <rect class="n-term" x="330" y="614" width="120" height="36" rx="18"/>
+  <text class="nm" x="390" y="637" text-anchor="middle">END</text>
+
+  <!-- edges -->
+  <path class="edge" d="M390,50 L390,88" marker-end="url(#ah)"/>
+
+  <path class="edge cond" d="M390,142 L390,198" marker-end="url(#ah)"/>
+  <text class="lbl" x="398" y="176">score ≥ 60 → "continue"</text>
+
+  <path class="edge cond" d="M300,116 L125,116 L125,198" marker-end="url(#ah)"/>
+  <text class="lbl" x="135" y="108">score &lt; 60 → "out_of_scope"</text>
+
+  <path class="edge" d="M125,252 L125,632 L328,632" marker-end="url(#ah)"/>
+
+  <path class="edge cond" d="M390,252 L390,308" marker-end="url(#ah)"/>
+  <text class="lbl" x="398" y="286">tools_condition → "tools"</text>
+
+  <path class="edge cond" d="M300,236 L240,236 L240,620 L328,620" marker-end="url(#ah)"/>
+  <text class="lbl" x="248" y="300" transform="rotate(90 248 300)">attempts ≥ 2 → fallback msg → END</text>
+
+  <path class="edge" d="M390,362 L390,418" marker-end="url(#ah)"/>
+
+  <path class="edge cond" d="M390,472 L390,528" marker-end="url(#ah)"/>
+  <text class="lbl" x="398" y="506">"yes" → generate_answer</text>
+
+  <path class="edge cond" d="M480,446 L568,446" marker-end="url(#ah)"/>
+  <text class="lbl" x="488" y="438">"no"</text>
+
+  <path class="edge" d="M660,420 L660,226 L482,226" marker-end="url(#ah)"/>
+  <text class="lbl" x="668" y="330">new HumanMessage</text>
+  <text class="lbl" x="668" y="346">(rewritten query)</text>
+
+  <path class="edge" d="M390,582 L390,612" marker-end="url(#ah)"/>
+</svg>
+</div>
+<p>
+The equivalent LangGraph code (<code>AgenticRAGService._build_graph</code>):
+</p>
+<pre><code>workflow = StateGraph(AgentState, context_schema=Context)
+workflow.add_node("guardrail",       ainvoke_guardrail_step)
+workflow.add_node("out_of_scope",    ainvoke_out_of_scope_step)
+workflow.add_node("retrieve",        ainvoke_retrieve_step)
+workflow.add_node("tool_retrieve",   ToolNode([retriever_tool]))
+workflow.add_node("grade_documents", ainvoke_grade_documents_step)
+workflow.add_node("rewrite_query",   ainvoke_rewrite_query_step)
+workflow.add_node("generate_answer", ainvoke_generate_answer_step)
+
+workflow.add_edge(START, "guardrail")
+workflow.add_conditional_edges("guardrail", continue_after_guardrail,
+                               {"continue": "retrieve", "out_of_scope": "out_of_scope"})
+workflow.add_edge("out_of_scope", END)
+workflow.add_conditional_edges("retrieve", tools_condition, {"tools": "tool_retrieve", END: END})
+workflow.add_edge("tool_retrieve", "grade_documents")
+workflow.add_conditional_edges("grade_documents", lambda s: s.get("routing_decision", "generate_answer"),
+                               {"generate_answer": "generate_answer", "rewrite_query": "rewrite_query"})
+workflow.add_edge("rewrite_query", "retrieve")     # the corrective loop
+workflow.add_edge("generate_answer", END)
+graph = workflow.compile()</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="e2e">7. End to end: from user query to answer</h2>
+
+<h3>7.1 At application startup (once)</h3>
+<ol>
+  <li><code>src/main.py</code> lifespan creates the shared clients: <code>OpenSearchClient</code>, <code>JinaEmbeddingsClient</code>, <code>BedrockClient</code>, <code>LangfuseTracer</code>.</li>
+  <li><code>make_agentic_rag_service(...)</code> builds a <code>GraphConfig</code>, creates the <code>retrieve_papers</code> tool (with the OpenSearch and Jina clients, <code>top_k=3</code> and <code>use_hybrid=True</code> baked in) and compiles the graph.</li>
+  <li>The service is stored on <code>app.state.agentic_rag_service</code> and injected into the route through <code>AgenticRAGDep</code>.</li>
+</ol>
+
+<h3>7.2 Per request</h3>
+<ol>
+  <li><strong>HTTP.</strong> <code>POST /api/v1/ask-agentic {"query": "...", "model": "..."}</code> is validated as <code>AskRequest</code>. The router calls <code>agentic_rag.ask(query, model=request.model)</code>.</li>
+  <li><strong>Trace.</strong> <code>ask()</code> rejects empty queries and opens a Langfuse v2 trace named <code>agentic_rag_request</code> (tag <code>agentic</code>).</li>
+  <li><strong>Initial state and context.</strong> <code>_run_workflow</code> builds the state <code>{"messages": [HumanMessage(query)], "retrieval_attempts": 0, ...}</code> and a <code>Context</code> holding the clients, the trace and the chosen model.</li>
+  <li><strong>Guardrail.</strong> The LLM scores scope 0–100 (<code>GUARDRAIL_PROMPT</code> → <code>GuardrailScoring</code>). If the score is below 60, <code>out_of_scope</code> appends a refusal message and the graph ends after <strong>one LLM call</strong>, with no embedding or search cost.</li>
+  <li><strong>Retrieve.</strong> This node records <code>original_query</code>, increments <code>retrieval_attempts</code> and appends <code>AIMessage(tool_calls=[{"name": "retrieve_papers", "args": {"query": latest_query}}])</code>.</li>
+  <li><strong>Tool execution.</strong> <code>tools_condition</code> sees the tool call and routes to <code>ToolNode</code>. <code>retrieve_papers</code> embeds the query (Jina), runs <code>search_unified(..., size=3, use_hybrid=True)</code> (BM25 + vector with RRF), converts the hits to <code>Document</code>s and returns them. <code>ToolNode</code> appends them as a <code>ToolMessage</code>. The document list is converted to a single string with <code>str()</code>, so the text includes each chunk's metadata (arXiv id, title, section).</li>
+  <li><strong>Grade.</strong> The LLM receives the question and the whole <code>ToolMessage</code> text and returns <code>GradeDocuments{binary_score, reasoning}</code>. "yes" routes to <code>generate_answer</code>; "no" routes to <code>rewrite_query</code>.</li>
+  <li><strong>Corrective loop (if needed).</strong> <code>rewrite_query</code> asks the LLM for a better search query, based on the <em>original</em> question, and appends it as a new <code>HumanMessage</code>. The graph goes back to <code>retrieve</code>, which now uses the rewritten query. On the 3rd visit to <code>retrieve</code> (<code>attempts ≥ 2</code>) it appends a "couldn't find relevant papers" <code>AIMessage</code> with no tool call, and <code>tools_condition</code> routes to END.</li>
+  <li><strong>Generate.</strong> <code>GENERATE_ANSWER_PROMPT</code> with <code>{context: latest ToolMessage, question: latest HumanMessage}</code> produces the answer, which is appended as an <code>AIMessage</code>. The prompt tells the model to answer only from the papers and to cite them.</li>
+  <li><strong>Response.</strong> The service reads the final state: <code>answer</code> = last message content, plus <code>retrieval_attempts</code>, <code>rewritten_query</code>, <code>guardrail_score</code>, <code>reasoning_steps</code>, <code>execution_time</code> and <code>trace_id</code>. It updates and flushes the trace, and the router returns <code>AgenticAskResponse</code>.</li>
+  <li><strong>Feedback (optional).</strong> The client posts <code>{trace_id, value}</code> to the existing <code>POST /api/v1/feedback</code>, which attaches a <code>user_feedback</code> score to the trace.</li>
+</ol>
+
+<h3>7.3 How <code>messages</code> evolves (rewrite-once example)</h3>
+<pre><code>[0] HumanMessage   "How do LLMs avoid making things up?"            ← user
+[1] AIMessage      tool_calls=[retrieve_papers(query=[0])]          ← retrieve (attempt 1)
+[2] ToolMessage    "[Document(metadata={...}, page_content=...), ...]" ← ToolNode
+                   grade_documents → "no"
+[3] HumanMessage   "hallucination mitigation in large language models retrieval grounding"  ← rewrite_query
+[4] AIMessage      tool_calls=[retrieve_papers(query=[3])]          ← retrieve (attempt 2)
+[5] ToolMessage    "[Document(...), ...]"                           ← ToolNode
+                   grade_documents → "yes"
+[6] AIMessage      "Based on the retrieved papers ..."              ← generate_answer  → returned as answer</code></pre>
+
+<!-- ============================================================ -->
+<h2 id="nodes">8. Node reference</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Node</th><th>Type</th><th>Input from state</th><th>Writes to state</th><th>On LLM failure</th></tr>
+  <tr>
+    <td><code>guardrail</code><br><small>guardrail_node.py</small></td>
+    <td><span class="pill llm">LLM</span> structured<br>temp 0.0</td>
+    <td>latest HumanMessage</td>
+    <td><code>guardrail_result</code></td>
+    <td>Score defaults to 50, which is below the threshold, so the request is routed to out_of_scope.</td>
+  </tr>
+  <tr>
+    <td><code>out_of_scope</code><br><small>out_of_scope_node.py</small></td>
+    <td><span class="pill nollm">no LLM</span></td>
+    <td>latest HumanMessage</td>
+    <td><code>messages += AIMessage(refusal)</code></td>
+    <td>–</td>
+  </tr>
+  <tr>
+    <td><code>retrieve</code><br><small>retrieve_node.py</small></td>
+    <td><span class="pill nollm">no LLM</span></td>
+    <td>latest HumanMessage, <code>retrieval_attempts</code></td>
+    <td><code>original_query</code>, <code>retrieval_attempts</code>, <code>messages += AIMessage(tool_calls)</code> <em>or</em> fallback AIMessage</td>
+    <td>–</td>
+  </tr>
+  <tr>
+    <td><code>tool_retrieve</code><br><small>ToolNode + tools.py</small></td>
+    <td><span class="pill nollm">tool</span> Jina + OpenSearch</td>
+    <td>last AIMessage's tool calls</td>
+    <td><code>messages += ToolMessage(documents)</code></td>
+    <td>Tool exceptions become an error <code>ToolMessage</code> (ToolNode's default handling).</td>
+  </tr>
+  <tr>
+    <td><code>grade_documents</code><br><small>grade_documents_node.py</small></td>
+    <td><span class="pill llm">LLM</span> structured<br>temp 0.0</td>
+    <td>latest HumanMessage + latest ToolMessage</td>
+    <td><code>routing_decision</code>, <code>grading_results</code></td>
+    <td>Falls back to a heuristic: the context counts as relevant if it is longer than 50 characters.</td>
+  </tr>
+  <tr>
+    <td><code>rewrite_query</code><br><small>rewrite_query_node.py</small></td>
+    <td><span class="pill llm">LLM</span> structured<br>temp 0.3</td>
+    <td><code>original_query</code></td>
+    <td><code>rewritten_query</code>, <code>messages += HumanMessage(rewritten)</code></td>
+    <td>Falls back to keyword expansion: <code>"&lt;q&gt; research paper arxiv machine learning"</code>.</td>
+  </tr>
+  <tr>
+    <td><code>generate_answer</code><br><small>generate_answer_node.py</small></td>
+    <td><span class="pill llm">LLM</span> free text<br>temp 0.0</td>
+    <td>latest HumanMessage + latest ToolMessage</td>
+    <td><code>messages += AIMessage(answer)</code></td>
+    <td>Returns an apology message that includes the error text.</td>
+  </tr>
+</table>
+</div>
+<div class="note">
+Each node catches its own LLM errors and falls back, so the graph almost never fails outright. The downside is that a Bedrock
+outage looks like a normal (but poor) answer. For example, when the model is unavailable, every question is treated as out of
+scope (fallback score 50 &lt; 60). Check the Langfuse spans (level <code>WARNING</code> / <code>ERROR</code>) or the API logs to tell the difference.
+</div>
+
+<!-- ============================================================ -->
+<h2 id="paths">9. Execution paths and LLM call budget</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Path</th><th>Nodes visited</th><th>LLM calls</th><th>Searches</th></tr>
+  <tr><td>Out of scope</td><td>guardrail → out_of_scope</td><td>1</td><td>0</td></tr>
+  <tr><td>Happy path</td><td>guardrail → retrieve → tool → grade(yes) → generate</td><td>3</td><td>1</td></tr>
+  <tr><td>One rewrite</td><td>… grade(no) → rewrite → retrieve → tool → grade(yes) → generate</td><td>5</td><td>2</td></tr>
+  <tr><td>Gives up</td><td>… grade(no) → rewrite → retrieve → tool → grade(no) → rewrite → retrieve(fallback) → END</td><td>5</td><td>2</td></tr>
+</table>
+</div>
+<p>
+For comparison, traditional <code>/ask</code> makes one generation call (plus background judge calls when the online judge is on).
+Measured in this deployment with <code>deepseek.v3.2</code>: happy path ≈ 38 s total, about 0.0049 USD, roughly 6.8K tokens across 3 LLM calls.
+The out-of-scope path took ≈ 4.5 s.
+</p>
+
+<!-- ============================================================ -->
+<h2 id="vs">10. What improved over traditional RAG</h2>
+<div class="table-wrap">
+<table>
+  <tr><th>Concern</th><th>Traditional RAG (<code>/ask</code>, <code>/stream</code>)</th><th>Agentic RAG (<code>/ask-agentic</code>)</th></tr>
+  <tr><td>Off-topic questions</td><td>Always embeds, searches and generates. The model is given unrelated chunks and may answer anyway.</td><td><strong>Guardrail</strong> rejects them up front. That costs 1 cheap LLM call and needs no embedding or search.</td></tr>
+  <tr><td>Bad retrieval</td><td>Whatever the top-k search returns is sent to the LLM, so irrelevant chunks lead to a weak or hallucinated answer.</td><td><strong>Relevance grading</strong> checks the chunks before generating, so it does not answer from irrelevant context.</td></tr>
+  <tr><td>Vocabulary mismatch (user words ≠ paper words)</td><td>One shot; the user has to rephrase.</td><td><strong>Query rewriting</strong> reformulates the question into research terminology and searches again automatically.</td></tr>
+  <tr><td>Failure behaviour</td><td>May produce a confident answer from poor context.</td><td>After 2 failed attempts, it says explicitly that no relevant papers were found and asks for more specific terms.</td></tr>
+  <tr><td>Transparency</td><td>Answer + source URLs.</td><td>Answer + <code>reasoning_steps</code>, <code>guardrail_score</code>, <code>retrieval_attempts</code>, <code>rewritten_query</code>, plus one Langfuse span per node.</td></tr>
+  <tr><td>Extensibility</td><td>Linear function; adding a step means editing the pipeline.</td><td>Adding a capability means adding a node and an edge (e.g. a web-search fallback, a per-chunk grader, an answer self-check).</td></tr>
+</table>
+</div>
+
+<h4>Trade-offs (what traditional RAG still does better today)</h4>
+<ul>
+  <li><strong>Latency and cost:</strong> 3–5 sequential LLM calls instead of 1.</li>
+  <li><strong>Infrastructure features not yet ported:</strong> no Redis cache, no streaming, no online LLM-as-judge scores, and <code>sources</code> is not yet populated (see below).</li>
+  <li><strong>Less context:</strong> <code>top_k=3</code> (fixed when the service is built) versus <code>top_k=10</code> by default on <code>/ask</code>.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="observability">11. Observability (Langfuse v2)</h2>
+<pre><code>trace  agentic_rag_request            tags=[agentic]  input={query}  output={answer, sources_count, attempts, steps, time}
+ ├─ span  guardrail_validation        output={score, reason, decision}
+ │   └─ generation guardrail_llm      model, prompt, parsed output, tokens + USD cost
+ ├─ span  document_retrieval_initiation
+ ├─ span  document_grading            output={routing_decision, is_relevant, reasoning}
+ │   └─ generation grading_llm
+ ├─ span  query_rewriting             (only on the corrective loop)
+ │   └─ generation rewrite_llm
+ └─ span  answer_generation
+     └─ generation answer_llm</code></pre>
+<ul>
+  <li>Spans are created by each node through <code>LangfuseTracer.create_span</code> / <code>end_span</code>. Generations are created by <code>nodes/utils.ainvoke_llm</code> under the node's span.</li>
+  <li>Token usage comes from <code>AIMessage.usage_metadata</code>. It is priced with <code>settings.bedrock.*_price_per_1m_tokens</code> through the same <code>bedrock_usage()</code> helper as <code>/ask</code>, so the cost is only accurate for the configured default model.</li>
+  <li>The project stays on the Langfuse <strong>v2</strong> SDK. The LangChain <code>CallbackHandler</code> is not used, because the v2 version requires the full <code>langchain&lt;1.0</code> package.</li>
+</ul>
+
+<!-- ============================================================ -->
+<h2 id="limits">12. Known limitations and next steps</h2>
+<div class="warn">
+<ol>
+  <li><strong><code>sources</code> is always empty.</strong> <code>relevant_sources</code> is never written, because <code>extract_sources_from_tool_messages</code> is a stub. Fix: have <code>retrieve_papers</code> return its hits as a tool artifact (<code>response_format="content_and_artifact"</code>), or parse the <code>ToolMessage</code> in <code>grade_documents</code>, and write <code>SourceItem</code>s into the state.</li>
+  <li><strong>Grading is all-or-nothing.</strong> One yes/no decision covers all 3 chunks together. Grading per chunk and keeping only the relevant ones would give cleaner context.</li>
+  <li><strong>The answer addresses the rewritten query.</strong> <code>generate_answer</code> uses the <em>latest</em> HumanMessage. After a rewrite, that is the search-optimised query, not the user's original wording. Consider passing <code>original_query</code> to the prompt.</li>
+  <li><strong>One wasted rewrite on give-up.</strong> After the 2nd failed grade, <code>rewrite_query</code> still runs before <code>retrieve</code> hits the cap. Checking attempts in the grade router would save one LLM call.</li>
+  <li><strong>Raw <code>Document</code> repr as context.</strong> <code>ToolNode</code> converts the document list with <code>str()</code>, so the prompt contains Python reprs. Formatting the documents explicitly (title / arXiv id / section / text) would use fewer tokens and be clearer. With 0 hits the content is the string <code>"[]"</code>, so the "no context" shortcut in grading does not trigger.</li>
+  <li><strong>Errors can look like out-of-scope.</strong> The guardrail's fallback score (50) is below the threshold (60). Consider separating "LLM error" from "out of scope".</li>
+  <li><strong><code>reasoning_steps</code> always ends with "Generated answer from context"</strong>, even on the out-of-scope and give-up paths.</li>
+  <li><strong>The request's <code>top_k</code> and <code>use_hybrid</code> are ignored</strong> (fixed when the service is built); only <code>model</code> is honoured per request.</li>
+  <li><strong>Not yet ported from <code>/ask</code>:</strong> Redis caching, streaming and online judge scoring.</li>
+  <li><strong>Unused code:</strong> <code>SYSTEM_MESSAGE</code>, <code>DECISION_PROMPT</code>, <code>DIRECT_RESPONSE_PROMPT</code>, <code>RoutingDecision</code>, <code>ReasoningStep</code>, <code>extract_tool_artefacts</code>, <code>filter_messages</code>, <code>GraphConfig.enable_tracing</code> / <code>metadata</code>.</li>
+</ol>
+</div>
+
+</body>
+</html>

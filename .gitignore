@@ -5,9 +5,16 @@
 !.env.test.example
 
 # Evaluation harness run artifacts. The corpus manifest IS committed (it is the
-# frozen corpus definition); logs and per-run results are not.
+# frozen corpus definition); logs and per-run results are not, except the
+# leaderboards (the cross-run history) and the judge calibration record.
 src/evaluation/logs/
-src/evaluation/results/
+src/evaluation/results/*
+!src/evaluation/results/leaderboard.md
+!src/evaluation/results/generation_leaderboard.md
+!src/evaluation/results/judge_calibration.md
+!src/evaluation/results/e2e_leaderboard.md
+!src/evaluation/results/findings_issues.md
+!src/evaluation/results/generator_eval_findings.md
 
 # Python
 __pycache__/

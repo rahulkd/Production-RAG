@@ -35,6 +35,7 @@ from src.services.LLM.client import BedrockClient
 from src.services.cache.client import CacheClient
 from src.services.langfuse.client import LangfuseTracer
 from src.services.langfuse.judge import OnlineJudge
+from src.services.agents.agentic_rag import AgenticRAGService
 ## from src.services.LLM.client_ollama import OllamaClient ## ollama
 
 
@@ -100,6 +101,11 @@ def get_cache_client(request: Request) -> CacheClient | None:
     return getattr(request.app.state, "cache_client", None)
 
 
+def get_agentic_rag_service(request: Request) -> AgenticRAGService:
+    """Get the agentic RAG (LangGraph) service from the request state."""
+    return request.app.state.agentic_rag_service
+
+
 ## ollama
 #def get_ollama_client(request: Request) -> OllamaClient:
 #    """Get Ollama client from the request state."""
@@ -118,4 +124,5 @@ BedrockDep = Annotated[BedrockClient, Depends(get_bedrock_client)]
 LangfuseDep = Annotated[LangfuseTracer, Depends(get_langfuse_tracer)]
 CacheDep = Annotated[CacheClient | None, Depends(get_cache_client)]
 JudgeDep = Annotated[OnlineJudge, Depends(get_online_judge)]
+AgenticRAGDep = Annotated[AgenticRAGService, Depends(get_agentic_rag_service)]
 #OllamaDep = Annotated[OllamaClient, Depends(get_ollama_client)]  ## ollama
